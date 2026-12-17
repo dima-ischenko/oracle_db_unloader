@@ -6,6 +6,8 @@ with stmts as (
          usage_id,
          line,
          col,
+         text,
+         full_text,
          lead(line) over (
            partition by owner, object_name, object_type
            order by line, col
@@ -42,32 +44,18 @@ assignment_target as (
           or (di.line = d.next_line and di.col < d.next_col))
 ),
 stmt_text as (
-  select d.owner,
-         d.object_name,
-         d.object_type,
+  select owner,
+         object_name,
+         object_type,
          regexp_replace(
-           rtrim(s0.text)
-           || case
-                when s1.text is not null then ' ' || rtrim(s1.text)
-              end,
+           coalesce(full_text, to_clob(text)),
            '/\*.*?\*/',
            ' ',
            1,
            0,
            'n'
          ) as text
-    from dml d
-    join dba_source s0
-      on s0.owner = d.owner
-     and s0.name = d.object_name
-     and s0.type = d.object_type
-     and s0.line = d.line
-    left join dba_source s1
-      on s1.owner = d.owner
-     and s1.name = d.object_name
-     and s1.type = d.object_type
-     and s1.line = d.line + 1
-     and (d.next_line is null or d.line + 1 < d.next_line)
+    from dml
 ),
 parsed_match as (
   select owner,

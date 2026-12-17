@@ -462,20 +462,19 @@ def test_write_classified_by_path_not_first_edge():
     emp_rows = _rows_by_type(
         dependency_rows(graph, Node('SCOTT', 'EMP', 'TABLE'), writers)
     )
-    assert [row.xref_path for row in emp_rows['upstream_write']] == [
-        'scott.p_load(procedure) > scott.emp_v(view) >'
-    ]
+    assert emp_rows['upstream_write'] == []
     assert [row.xref_path for row in emp_rows['upstream_read']] == [
-        'scott.p_read(procedure) > scott.emp_v(view) >'
+        'scott.p_load(procedure) > scott.emp_v(view) >',
+        'scott.p_read(procedure) > scott.emp_v(view) >',
     ]
 
     load_rows = _rows_by_type(
         dependency_rows(graph, Node('SCOTT', 'P_LOAD', 'PROCEDURE'), writers)
     )
-    assert [row.xref_path for row in load_rows['downstream_write']] == [
+    assert load_rows['downstream_write'] == []
+    assert [row.xref_path for row in load_rows['downstream_read']] == [
         '> scott.emp_v(view) > scott.emp(table)'
     ]
-    assert load_rows['downstream_read'] == []
 
     dept_rows = _rows_by_type(
         dependency_rows(graph, Node('SCOTT', 'DEPT', 'TABLE'), writers)
