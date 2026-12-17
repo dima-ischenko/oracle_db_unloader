@@ -58,6 +58,9 @@ def test_unload_writes_expected_files_and_headers(fresh_schema, tmp_path):
         assert path.is_file(), path
 
     table_sql = table.read_text(encoding='utf-8')
+    pkg_sql = pkg_s.read_text(encoding='utf-8')
+    assert '\r\r\n' not in pkg_sql
+    assert 'create or replace package pkg_demo' in pkg_sql.lower()
     assert 'create table test.' not in table_sql.lower()
     assert 'create table emp_heap' in table_sql.lower()
     assert '"EMP_HEAP"' not in table_sql

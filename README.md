@@ -52,10 +52,8 @@ configures the CLI logger. Importing the library does not attach handlers;
 the host process owns logging.
 
 Functions, procedures, packages, types, and triggers are read from
-`dba_source` and concatenated on the server as a CLOB, so a UTF-8 character
-split across Oracle's 4000-byte source wrap is rejoined before it reaches
-the client. If that still fails, the unloader falls back to
-`dbms_metadata.get_ddl`.
+`dba_source` one line per row and joined in Python. If that fails, the
+unloader falls back to `dbms_metadata.get_ddl`.
 
 Quoted mixed-case names such as `"MixedCase_metrics"` are passed to
 `dbms_metadata.get_ddl` as stored in the dictionary (not uppercased). File

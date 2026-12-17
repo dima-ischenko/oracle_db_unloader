@@ -3,6 +3,7 @@ from __future__ import annotations
 from oracle_db_unloader.resources import (
     SQL_DIR,
     bind_params,
+    concat_ddl,
     ensure_semicolon,
     format_oracle_ident,
     format_oracle_ident_list,
@@ -27,8 +28,10 @@ def test_unload_scripts_use_bind_variables():
         assert 'obj_name' in binds, path.name
         assert 'upper(:obj_name)' not in sql, path.name
     source = (SQL_DIR / 'unload_source.sql').read_text(encoding='utf-8').lower()
-    assert 'xmlagg' in source
+    assert 'xmlagg' not in source
+    assert 'xmlelement' not in source
     assert 'dba_source' in source
+    assert 'order by d.line' in source
     metadata = (SQL_DIR / 'unload_source_ddl.sql').read_text(encoding='utf-8').lower()
     assert 'dbms_metadata.get_ddl' in metadata
 
@@ -83,6 +86,12 @@ def test_split_statements_on_slash():
 def test_ensure_semicolon():
     assert ensure_semicolon('create table emp') == 'create table emp;\n'
     assert ensure_semicolon('end;\n/\n') == 'end;\n/\n'
+
+
+def test_concat_ddl_joins_cr_source_lines_once():
+    assert concat_ddl(['BEGIN\r', '\tDELETE\r', 'END;\r']) == 'BEGIN\r\n\tDELETE\r\nEND;\r\n'
+    assert '\r\r\n' not in concat_ddl(['BEGIN\r', 'END;\r'])
+    assert concat_ddl(['BEGIN\n', 'END;\n']) == 'BEGIN\nEND;\n'
 
 
 def test_format_oracle_ident():
