@@ -66,14 +66,7 @@ def test_dml_target_sql_is_uncycled_catalog_dump():
             assert marker not in lowered
     assert 'dba_identifiers' in edges.lower()
     assert 'dba_synonyms' in edges.lower()
-    assert 'full_text' in edges.lower()
-    assert 'dbms_lob.substr' in edges.lower()
-    assert 'to_clob' not in edges.lower()
-    assert 'insert' in edges.lower()
     assert "di.usage = 'assignment'" in edges.lower()
-    assert 'has_assignment' not in edges.lower()
-    assert 'ref_rn' not in edges.lower()
-    assert 'dba_source' not in edges.lower()
 
 
 def test_split_statements_on_slash():

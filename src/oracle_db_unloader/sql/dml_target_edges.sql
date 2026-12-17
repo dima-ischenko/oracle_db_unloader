@@ -6,8 +6,11 @@ with stmts as (
          usage_id,
          line,
          col,
-         cast(
-           nvl(dbms_lob.substr(full_text, 4000, 1), text) as varchar2(4000)
+         -- 800 chars: SQL VARCHAR2 is 4000 bytes; REGEXP_* also ORA-06502 near that.
+         substr(
+           nvl(dbms_lob.substr(full_text, 800, 1), text),
+           1,
+           800
          ) as stmt_src,
          lead(line) over (
            partition by owner, object_name, object_type
