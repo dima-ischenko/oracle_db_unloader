@@ -64,25 +64,6 @@ dml as (
             s.next_line,
             s.next_col
 ),
-assignment_target as (
-  select di.declared_owner,
-         di.name,
-         di.type as ident_type,
-         d.owner,
-         d.object_name,
-         d.object_type
-    from dml d
-    join dba_identifiers di
-      on di.owner = d.owner
-     and di.object_name = d.object_name
-     and di.object_type = d.object_type
-     and di.type in ('TABLE', 'VIEW', 'SYNONYM')
-     and di.usage = 'ASSIGNMENT'
-     and (di.line > d.line or (di.line = d.line and di.col >= d.col))
-     and (d.next_line is null
-          or di.line < d.next_line
-          or (di.line = d.next_line and di.col < d.next_col))
-),
 line_reference as (
   select declared_owner,
          name,
@@ -193,14 +174,6 @@ parsed_target as (
          )
 ),
 target as (
-  select declared_owner,
-         name,
-         ident_type,
-         owner,
-         object_name,
-         object_type
-    from assignment_target
-  union
   select declared_owner,
          name,
          ident_type,

@@ -69,7 +69,8 @@ def test_dml_target_sql_is_uncycled_catalog_dump():
             assert marker not in lowered
     assert 'dba_identifiers' in edges.lower()
     assert 'dba_synonyms' in edges.lower()
-    assert "di.usage = 'assignment'" in edges.lower()
+    assert 'assignment' not in edges.lower()
+    assert "di.usage = 'reference'" in edges.lower()
     assert 'listagg' in edges.lower()
     assert edges.lower().count('dba_source') == 1
     assert 's.line + 2' in edges.lower()
