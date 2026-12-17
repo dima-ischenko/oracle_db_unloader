@@ -137,11 +137,14 @@ CREATE_STATEMENTS = [
     """
     create or replace procedure p_emp_hist_load as
     begin
-      delete from emp_hist h
+      delete
+      from emp_hist h
        where exists (
          select 1 from emp_heap e where e.id = h.id
        );
-      insert into emp_hist (id, name)
+      insert into
+        emp_hist
+        (id, name)
       with src as (
         select e.id, e.name
           from emp_heap e

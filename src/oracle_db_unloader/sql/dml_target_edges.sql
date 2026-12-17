@@ -1,51 +1,60 @@
 with stmts as (
-  select s.owner,
-         s.object_name,
-         s.object_type,
-         s.type,
-         s.usage_id,
-         s.line,
-         s.col,
-         -- 800 chars: SQL VARCHAR2 is 4000 bytes; REGEXP_* also ORA-06502 near that.
-         -- Prefix dba_source: INSERT...WITH often stores full_text from WITH, not INSERT INTO.
-         substr(
-           nvl(src.text, chr(10))
-           || chr(10)
-           || nvl(
-                dbms_lob.substr(s.full_text, 800, 1),
-                nvl(s.text, chr(10))
-              ),
-           1,
-           800
-         ) as stmt_src,
-         lead(s.line) over (
-           partition by s.owner, s.object_name, s.object_type
-           order by s.line, s.col
-         ) as next_line,
-         lead(s.col) over (
-           partition by s.owner, s.object_name, s.object_type
-           order by s.line, s.col
-         ) as next_col
-    from dba_statements s
-    left join dba_source src
-      on src.owner = s.owner
-     and src.name = s.object_name
-     and src.type = s.object_type
-     and src.line = s.line
-   where s.owner not in ('SYS', 'SYSTEM', 'PUBLIC')
-),
-dml as (
   select owner,
          object_name,
          object_type,
+         type,
          usage_id,
          line,
          col,
-         stmt_src,
-         next_line,
-         next_col
-    from stmts
-   where type in ('INSERT', 'UPDATE', 'DELETE', 'MERGE')
+         -- 800 chars: SQL VARCHAR2 is 4000 bytes; REGEXP_* also ORA-06502 near that.
+         substr(
+           nvl(dbms_lob.substr(full_text, 800, 1), text),
+           1,
+           800
+         ) as stmt_src_raw,
+         lead(line) over (
+           partition by owner, object_name, object_type
+           order by line, col
+         ) as next_line,
+         lead(col) over (
+           partition by owner, object_name, object_type
+           order by line, col
+         ) as next_col
+    from dba_statements
+   where owner not in ('SYS', 'SYSTEM', 'PUBLIC')
+),
+dml as (
+  select s.owner,
+         s.object_name,
+         s.object_type,
+         s.usage_id,
+         s.line,
+         s.col,
+         -- Two source lines joined with space: "Insert Into" / "table" and "Delete" / "From table".
+         substr(
+           nvl(src0.text, chr(32))
+           || chr(32)
+           || nvl(src1.text, chr(32))
+           || chr(32)
+           || nvl(s.stmt_src_raw, chr(32)),
+           1,
+           800
+         ) as stmt_src,
+         s.next_line,
+         s.next_col
+    from stmts s
+    left join dba_source src0
+      on src0.owner = s.owner
+     and src0.name = s.object_name
+     and src0.type = s.object_type
+     and src0.line = s.line
+    left join dba_source src1
+      on src1.owner = s.owner
+     and src1.name = s.object_name
+     and src1.type = s.object_type
+     and src1.line = s.line + 1
+     and (s.next_line is null or s.line + 1 < s.next_line)
+   where s.type in ('INSERT', 'UPDATE', 'DELETE', 'MERGE')
 ),
 assignment_target as (
   select di.declared_owner,
@@ -82,7 +91,7 @@ line_reference as (
              d.object_type,
              row_number() over (
                partition by d.owner, d.object_name, d.object_type, d.usage_id
-               order by di.col
+               order by di.line, di.col
              ) as rn
         from dml d
         join dba_identifiers di
@@ -91,8 +100,10 @@ line_reference as (
          and di.object_type = d.object_type
          and di.type in ('TABLE', 'VIEW', 'SYNONYM')
          and di.usage = 'REFERENCE'
-         and di.line = d.line
-         and di.col >= d.col
+         and di.line >= d.line
+         and di.line <= d.line + 1
+         and (d.next_line is null or di.line < d.next_line)
+         and (di.line > d.line or di.col >= d.col)
     )
    where rn = 1
 ),
@@ -161,6 +172,16 @@ parsed_target as (
          end as name
     from parsed_match
    where raw_target is not null
+     and upper(replace(raw_target, '"')) not in (
+           'WITH',
+           'SELECT',
+           'FROM',
+           'WHERE',
+           'SET',
+           'USING',
+           'VALUES',
+           'ALL'
+         )
 ),
 target as (
   select declared_owner,
