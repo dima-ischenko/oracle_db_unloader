@@ -89,9 +89,9 @@ Oracle does allow DML through an updatable view or `INSTEAD OF` trigger;
 this pass still treats only TABLE (and synonym-to-table) as a write
 target, so `INSERT INTO some_view` is not classified as a write.
 Write targets are PL/Scope TABLE ASSIGNMENT plus the table named at the
-start of `dba_statements.full_text` (normalized `text` if `full_text` is
-null). Nested FROM tables are not used. Dynamic SQL is not visible to
-PL/Scope.
+start of `dba_statements.full_text` (first 4000 chars; normalized `text`
+if `full_text` is null). Nested FROM tables are not used. Dynamic SQL is
+not visible to PL/Scope.
 
 ## Library
 

@@ -6,8 +6,9 @@ with stmts as (
          usage_id,
          line,
          col,
-         text,
-         full_text,
+         cast(
+           nvl(dbms_lob.substr(full_text, 4000, 1), text) as varchar2(4000)
+         ) as stmt_src,
          lead(line) over (
            partition by owner, object_name, object_type
            order by line, col
@@ -20,7 +21,15 @@ with stmts as (
    where owner not in ('SYS', 'SYSTEM', 'PUBLIC')
 ),
 dml as (
-  select *
+  select owner,
+         object_name,
+         object_type,
+         usage_id,
+         line,
+         col,
+         stmt_src,
+         next_line,
+         next_col
     from stmts
    where type in ('INSERT', 'UPDATE', 'DELETE', 'MERGE')
 ),
@@ -48,7 +57,7 @@ stmt_text as (
          object_name,
          object_type,
          regexp_replace(
-           coalesce(full_text, to_clob(text)),
+           stmt_src,
            '/\*.*?\*/',
            ' ',
            1,
