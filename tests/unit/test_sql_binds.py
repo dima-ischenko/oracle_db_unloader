@@ -67,6 +67,10 @@ def test_dml_target_sql_is_uncycled_catalog_dump():
     assert 'dba_identifiers' in edges.lower()
     assert 'dba_synonyms' in edges.lower()
     assert "di.usage = 'assignment'" in edges.lower()
+    assert 'listagg' in edges.lower()
+    assert edges.lower().count('dba_source') == 1
+    assert 's.line + 2' in edges.lower()
+    assert "'into'" in edges.lower()
 
 
 def test_split_statements_on_slash():

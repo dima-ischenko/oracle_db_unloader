@@ -24,6 +24,8 @@ begin
              'EMP_HIST',
              'P_EMP_HIST_LOAD',
              'P_EMP_HIST_QUAL',
+             'P_EMP_HIST_SHAPES',
+             'P_EMP_V_INS',
              'P_EMP_SYN_LOAD'
            )
   ) loop
@@ -173,6 +175,43 @@ CREATE_STATEMENTS = [
     create or replace procedure p_emp_syn_load as
     begin
       insert into syn_emp (id, name) values (5, 'erin');
+    end;
+    """,
+    """
+    create or replace procedure p_emp_hist_shapes as
+    begin
+      delete
+      from
+      emp_hist h
+       where exists (
+         select 1 from emp_heap e where e.id = h.id
+       );
+      insert
+      into
+      emp_hist
+        (id, name)
+      with src as (
+        select e.id, e.name from emp_heap e
+      )
+      select id, name from src;
+      update emp_hist h
+         set h.name = h.name
+       where exists (
+         select 1 from emp_hash x where x.id = h.id
+       );
+      merge into emp_hist h
+      using emp_heap e
+         on (h.id = e.id)
+       when matched then
+         update set h.name = e.name
+       when not matched then
+         insert (id, name) values (e.id, e.name);
+    end;
+    """,
+    """
+    create or replace procedure p_emp_v_ins as
+    begin
+      insert into emp_v (id, name) values (6, 'fay');
     end;
     """,
 ]

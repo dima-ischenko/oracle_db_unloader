@@ -30,11 +30,14 @@ dml as (
          s.usage_id,
          s.line,
          s.col,
-         -- Two source lines joined with space: "Insert Into" / "table" and "Delete" / "From table".
+         -- Up to three source lines: "Insert Into" / "table", "Delete" / "From table",
+         -- and "Insert" / "Into" / "table". 250 chars/line keeps LISTAGG under 4000 bytes.
          substr(
-           nvl(src0.text, chr(32))
-           || chr(32)
-           || nvl(src1.text, chr(32))
+           nvl(
+             listagg(substr(src.text, 1, 250), chr(32))
+               within group (order by src.line),
+             chr(32)
+           )
            || chr(32)
            || nvl(s.stmt_src_raw, chr(32)),
            1,
@@ -43,18 +46,23 @@ dml as (
          s.next_line,
          s.next_col
     from stmts s
-    left join dba_source src0
-      on src0.owner = s.owner
-     and src0.name = s.object_name
-     and src0.type = s.object_type
-     and src0.line = s.line
-    left join dba_source src1
-      on src1.owner = s.owner
-     and src1.name = s.object_name
-     and src1.type = s.object_type
-     and src1.line = s.line + 1
-     and (s.next_line is null or s.line + 1 < s.next_line)
+    left join dba_source src
+      on src.owner = s.owner
+     and src.name = s.object_name
+     and src.type = s.object_type
+     and src.line >= s.line
+     and src.line <= s.line + 2
+     and (s.next_line is null or src.line < s.next_line)
    where s.type in ('INSERT', 'UPDATE', 'DELETE', 'MERGE')
+   group by s.owner,
+            s.object_name,
+            s.object_type,
+            s.usage_id,
+            s.line,
+            s.col,
+            s.stmt_src_raw,
+            s.next_line,
+            s.next_col
 ),
 assignment_target as (
   select di.declared_owner,
@@ -176,6 +184,7 @@ parsed_target as (
            'WITH',
            'SELECT',
            'FROM',
+           'INTO',
            'WHERE',
            'SET',
            'USING',

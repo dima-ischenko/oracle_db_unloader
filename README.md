@@ -91,11 +91,13 @@ target, so `INSERT INTO some_view` is not classified as a write.
 Write targets are PL/Scope TABLE ASSIGNMENT, the first TABLE/SYNONYM
 REFERENCE on the DML line or the next source line, and the table named
 after `INSERT INTO` / `DELETE FROM` / `UPDATE` / `MERGE INTO` in those
-two `dba_source` lines plus the first 800 chars of
+three `dba_source` lines plus the first 800 chars of
 `dba_statements.full_text` (SQL `VARCHAR2` is 4000 bytes under
-AL32UTF8; `text` if `full_text` is null). Two source lines cover
-`Insert Into` / `table` and `Delete` / `From table`. Nested FROM tables
-further down are not used. Dynamic SQL is not visible to PL/Scope.
+AL32UTF8; `text` if `full_text` is null). Three source lines cover
+`Insert Into` / `table`, `Delete` / `From table`, and `Insert` / `Into` /
+`table`. Nested FROM tables further down are not used. A direct neighbor
+is never both a write and a read of the same object. Dynamic SQL is not
+visible to PL/Scope.
 
 ## Library
 

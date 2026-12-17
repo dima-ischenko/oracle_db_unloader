@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -36,6 +37,9 @@ def _obj(schema, name, object_type, owner=None):
     )
 
 
+HOP_RE = re.compile(r'([a-z0-9_$#.]+(?:\([^)]+\))?)', re.IGNORECASE)
+
+
 def _rows_by_type(rows):
     return {
         'upstream': [row for row in rows if row.ref_type == 'upstream'],
@@ -45,6 +49,23 @@ def _rows_by_type(rows):
         'downstream_write': [row for row in rows if row.ref_type == 'downstream_write'],
         'downstream_read': [row for row in rows if row.ref_type == 'downstream_read'],
     }
+
+
+def _direct_hop(xref_path):
+    hops = HOP_RE.findall(xref_path.strip())
+    assert hops, xref_path
+    if xref_path.strip().startswith('>'):
+        return hops[0].lower()
+    return hops[-1].lower()
+
+
+def _assert_exclusive_direct_hops(rows):
+    grouped = _rows_by_type(rows)
+    writes = {_direct_hop(row.xref_path) for row in grouped['downstream_write']}
+    writes.update(_direct_hop(row.xref_path) for row in grouped['upstream_write'])
+    reads = {_direct_hop(row.xref_path) for row in grouped['downstream_read']}
+    reads.update(_direct_hop(row.xref_path) for row in grouped['upstream_read'])
+    assert writes.isdisjoint(reads), writes & reads
 
 
 def test_direct_downstream_omits_root():
@@ -360,6 +381,9 @@ def test_table_writers_split_from_upstream():
         'scott.p_read(procedure) >',
     ]
     assert rows['upstream'] == []
+    _assert_exclusive_direct_hops(
+        dependency_rows(graph, Node('SCOTT', 'EMP', 'TABLE'), writers)
+    )
     assert format_dep_markdown(
         dependency_rows(graph, Node('SCOTT', 'EMP', 'TABLE'), writers)
     ) == (
@@ -536,6 +560,18 @@ def test_dml_unit_writers_split_from_downstream():
         '> scott.dept(table)',
     ]
     assert load_rows['downstream'] == []
+    _assert_exclusive_direct_hops(
+        dependency_rows(graph, Node('SCOTT', 'P_LOAD', 'PROCEDURE'), writers)
+    )
+    table_rows = dependency_rows(graph, Node('SCOTT', 'EMP', 'TABLE'), writers)
+    _assert_exclusive_direct_hops(table_rows)
+    emp_grouped = _rows_by_type(table_rows)
+    assert [row.xref_path for row in emp_grouped['upstream_write']] == [
+        'scott.p_load(procedure) >'
+    ]
+    assert 'scott.p_load(procedure) > hr.emp_v(view) >' in [
+        row.xref_path for row in emp_grouped['upstream_read']
+    ]
     assert format_dep_markdown(
         dependency_rows(graph, Node('SCOTT', 'P_LOAD', 'PROCEDURE'), writers)
     ) == (

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -260,6 +261,95 @@ def test_dml_through_synonym_is_write(fresh_schema, tmp_path):
     assert '## Downstream writes' in syn_writes
     assert 'emp_heap(table)' in syn_writes
     assert 'emp_heap' not in syn_rest
+
+
+HOP_RE = re.compile(r'([a-z0-9_$#.]+(?:\([^)]+\))?)', re.IGNORECASE)
+
+
+def _direct_hop(line):
+    hops = HOP_RE.findall(line.strip())
+    if not hops:
+        return None
+    if line.strip().startswith('>'):
+        return hops[0].lower()
+    return hops[-1].lower()
+
+
+def _section_directs(text, title):
+    marker = f'## {title}\n'
+    if marker not in text:
+        return set()
+    body = text.split(marker, 1)[1]
+    nxt = body.find('\n## ')
+    if nxt >= 0:
+        body = body[:nxt]
+    hops = set()
+    for line in body.splitlines():
+        if not line.strip():
+            continue
+        hop = _direct_hop(line)
+        if hop:
+            hops.add(hop)
+    return hops
+
+
+def _assert_exclusive_deps_tree(tmp_path):
+    for path in (Path(tmp_path) / 'test' / '_deps').rglob('*.md'):
+        text = path.read_text(encoding='utf-8')
+        writes = _section_directs(text, 'Downstream writes') | _section_directs(
+            text, 'Upstream writes'
+        )
+        reads = _section_directs(text, 'Downstream reads') | _section_directs(
+            text, 'Upstream reads'
+        )
+        overlap = writes & reads
+        assert not overlap, f'{path}: {overlap}'
+
+
+def test_dml_statement_shapes_and_exclusive_hops(fresh_schema, tmp_path):
+    time.sleep(1.1)
+    _unload(
+        fresh_schema,
+        tmp_path,
+        object_types=['TABLE', 'VIEW', 'PROCEDURE', 'SYNONYM'],
+        dependencies=True,
+    )
+
+    _assert_exclusive_deps_tree(tmp_path)
+
+    shapes_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'procedures' / 'p_emp_hist_shapes.md'
+    ).read_text(encoding='utf-8')
+    shapes_writes, _, shapes_rest = shapes_text.partition('## Downstream reads\n')
+    assert '## Downstream writes' in shapes_writes
+    assert '> test.emp_hist(table)' in shapes_writes
+    assert 'emp_heap' not in shapes_writes
+    assert 'emp_hash' not in shapes_writes
+    assert '> test.emp_heap(table)' in shapes_rest
+    assert '> test.emp_hash(table)' in shapes_rest
+
+    hist_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'tables' / 'emp_hist.md'
+    ).read_text(encoding='utf-8')
+    hist_writes, _, hist_rest = hist_text.partition('## Upstream reads\n')
+    assert 'test.p_emp_hist_shapes(procedure) >' in hist_writes
+    assert 'p_emp_hist_shapes' not in hist_rest
+
+    heap_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'tables' / 'emp_heap.md'
+    ).read_text(encoding='utf-8')
+    heap_writes, _, heap_rest = heap_text.partition('## Upstream reads\n')
+    assert 'p_emp_hist_shapes' not in heap_writes
+    assert 'test.p_emp_hist_shapes(procedure) >' in heap_rest
+
+    view_ins_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'procedures' / 'p_emp_v_ins.md'
+    ).read_text(encoding='utf-8')
+    assert '## Downstream writes' not in view_ins_text
+    assert '## Downstream reads' in view_ins_text
+    assert '> test.emp_v(view)' in view_ins_text
+    assert 'p_emp_v_ins' not in heap_writes
+    assert 'test.p_emp_v_ins(procedure)' in heap_rest
 
 
 def test_index_change_rewrites_table(fresh_schema, tmp_path):
