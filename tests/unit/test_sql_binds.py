@@ -65,11 +65,14 @@ def test_dml_target_sql_is_uncycled_catalog_dump():
         for marker in SQLPLUS_MARKERS:
             assert marker not in lowered
     assert 'dba_identifiers' in edges.lower()
+    assert 'dba_source' in edges.lower()
     assert 'dba_synonyms' in edges.lower()
     assert 'insert' in edges.lower()
-    assert "di.usage in ('assignment', 'reference')" in edges.lower()
-    assert "usage = 'assignment'" in edges.lower()
-    assert 'has_assignment' in edges.lower()
+    assert "di.usage = 'assignment'" in edges.lower()
+    assert 'has_assignment' not in edges.lower()
+    assert 'ref_rn' not in edges.lower()
+    assert 's0.line = d.line' in edges.lower()
+    assert 's1.line = d.line + 1' in edges.lower()
 
 
 def test_split_statements_on_slash():

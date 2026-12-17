@@ -23,6 +23,7 @@ begin
              'P_EMP_HEAP_READ',
              'EMP_HIST',
              'P_EMP_HIST_LOAD',
+             'P_EMP_HIST_QUAL',
              'P_EMP_SYN_LOAD'
            )
   ) loop
@@ -146,6 +147,20 @@ CREATE_STATEMENTS = [
        where exists (
          select 1 from emp_hash h where h.id = e.id
        );
+    end;
+    """,
+    """
+    create or replace procedure p_emp_hist_qual as
+    begin
+      delete from test.emp_hist h
+       where exists (
+         select 1 from test.emp_heap e where e.id = h.id
+       );
+      insert into test.emp_hist (id, name)
+      select 4, (
+               select name from test.emp_hash x where x.id = 1 and rownum = 1
+             )
+        from dual;
     end;
     """,
     """

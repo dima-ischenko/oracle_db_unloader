@@ -222,6 +222,19 @@ def test_dml_targets_ignore_nested_from_tables(fresh_schema, tmp_path):
     assert '> test.emp_heap(table)' in load_rest
     assert '> test.emp_hash(table)' in load_rest
 
+    qual_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'procedures' / 'p_emp_hist_qual.md'
+    ).read_text(encoding='utf-8')
+    qual_writes, _, qual_rest = qual_text.partition('## Downstream reads\n')
+    assert '## Downstream writes' in qual_writes
+    assert '> test.emp_hist(table)' in qual_writes
+    assert 'emp_heap' not in qual_writes
+    assert 'emp_hash' not in qual_writes
+    assert 'p_emp_hist_qual' in hist_writes
+    assert 'p_emp_hist_qual' not in hist_rest
+    assert 'p_emp_hist_qual' not in heap_writes
+    assert 'test.p_emp_hist_qual(procedure) >' in heap_rest
+
 
 def test_dml_through_synonym_is_write(fresh_schema, tmp_path):
     time.sleep(1.1)
