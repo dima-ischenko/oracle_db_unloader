@@ -88,11 +88,15 @@ write. A package spec on the path is `%rowtype` / signature, not DML.
 Oracle does allow DML through an updatable view or `INSTEAD OF` trigger;
 this pass still treats only TABLE (and synonym-to-table) as a write
 target, so `INSERT INTO some_view` is not classified as a write.
-Write targets are PL/Scope TABLE ASSIGNMENT plus the table named at the
-start of `dba_statements.full_text` (first 800 chars, so the prefix fits
-in SQL `VARCHAR2` 4000 bytes under AL32UTF8; normalized `text` if
-`full_text` is null). Nested FROM tables are not used. Dynamic SQL is
-not visible to PL/Scope.
+Write targets are PL/Scope TABLE ASSIGNMENT, the first TABLE/SYNONYM
+REFERENCE on the DML statement line, and the table named after
+`INSERT INTO` / `DELETE FROM` / `UPDATE` / `MERGE INTO` in
+`dba_source` at that line plus the first 800 chars of
+`dba_statements.full_text` (SQL `VARCHAR2` is 4000 bytes under
+AL32UTF8; `text` if `full_text` is null). The source line is required
+because `INSERT ... WITH ... SELECT` often stores `full_text` from
+`WITH`, not `INSERT INTO`. Nested FROM tables on later lines are not
+used. Dynamic SQL is not visible to PL/Scope.
 
 ## Library
 

@@ -142,11 +142,14 @@ CREATE_STATEMENTS = [
          select 1 from emp_heap e where e.id = h.id
        );
       insert into emp_hist (id, name)
-      select e.id, e.name
-        from emp_heap e
-       where exists (
-         select 1 from emp_hash h where h.id = e.id
-       );
+      with src as (
+        select e.id, e.name
+          from emp_heap e
+         where exists (
+           select 1 from emp_hash h where h.id = e.id
+         )
+      )
+      select id, name from src;
     end;
     """,
     """

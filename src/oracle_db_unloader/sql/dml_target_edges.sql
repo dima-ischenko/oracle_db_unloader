@@ -1,27 +1,38 @@
 with stmts as (
-  select owner,
-         object_name,
-         object_type,
-         type,
-         usage_id,
-         line,
-         col,
+  select s.owner,
+         s.object_name,
+         s.object_type,
+         s.type,
+         s.usage_id,
+         s.line,
+         s.col,
          -- 800 chars: SQL VARCHAR2 is 4000 bytes; REGEXP_* also ORA-06502 near that.
+         -- Prefix dba_source: INSERT...WITH often stores full_text from WITH, not INSERT INTO.
          substr(
-           nvl(dbms_lob.substr(full_text, 800, 1), text),
+           nvl(src.text, chr(10))
+           || chr(10)
+           || nvl(
+                dbms_lob.substr(s.full_text, 800, 1),
+                nvl(s.text, chr(10))
+              ),
            1,
            800
          ) as stmt_src,
-         lead(line) over (
-           partition by owner, object_name, object_type
-           order by line, col
+         lead(s.line) over (
+           partition by s.owner, s.object_name, s.object_type
+           order by s.line, s.col
          ) as next_line,
-         lead(col) over (
-           partition by owner, object_name, object_type
-           order by line, col
+         lead(s.col) over (
+           partition by s.owner, s.object_name, s.object_type
+           order by s.line, s.col
          ) as next_col
-    from dba_statements
-   where owner not in ('SYS', 'SYSTEM', 'PUBLIC')
+    from dba_statements s
+    left join dba_source src
+      on src.owner = s.owner
+     and src.name = s.object_name
+     and src.type = s.object_type
+     and src.line = s.line
+   where s.owner not in ('SYS', 'SYSTEM', 'PUBLIC')
 ),
 dml as (
   select owner,
@@ -54,6 +65,36 @@ assignment_target as (
      and (d.next_line is null
           or di.line < d.next_line
           or (di.line = d.next_line and di.col < d.next_col))
+),
+line_reference as (
+  select declared_owner,
+         name,
+         ident_type,
+         owner,
+         object_name,
+         object_type
+    from (
+      select di.declared_owner,
+             di.name,
+             di.type as ident_type,
+             d.owner,
+             d.object_name,
+             d.object_type,
+             row_number() over (
+               partition by d.owner, d.object_name, d.object_type, d.usage_id
+               order by di.col
+             ) as rn
+        from dml d
+        join dba_identifiers di
+          on di.owner = d.owner
+         and di.object_name = d.object_name
+         and di.object_type = d.object_type
+         and di.type in ('TABLE', 'VIEW', 'SYNONYM')
+         and di.usage = 'REFERENCE'
+         and di.line = d.line
+         and di.col >= d.col
+    )
+   where rn = 1
 ),
 stmt_text as (
   select owner,
@@ -129,6 +170,14 @@ target as (
          object_name,
          object_type
     from assignment_target
+  union
+  select declared_owner,
+         name,
+         ident_type,
+         owner,
+         object_name,
+         object_type
+    from line_reference
   union
   select declared_owner,
          name,
