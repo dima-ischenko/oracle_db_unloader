@@ -172,6 +172,25 @@ def _neighbors(mapping: Dict[Node, Tuple[Node, ...]], node: Node) -> Tuple[Node,
     return mapping.get(node, ())
 
 
+def _path_ref_type(
+    path: Tuple[Node, ...],
+    write_nodes: Optional[FrozenSet[Node]],
+    *,
+    write_type: str,
+    read_type: str,
+    unset_type: str,
+) -> str:
+    if write_nodes is None:
+        return unset_type
+    first = path[0]
+    if first in write_nodes:
+        return write_type
+    # INSERT/UPDATE via synonym: dba_dependencies is unit -> synonym -> table
+    if first.type == 'SYNONYM' and any(node in write_nodes for node in path):
+        return write_type
+    return read_type
+
+
 def _walk_upstream(
     graph: DependencyGraph,
     root: Node,
@@ -179,12 +198,6 @@ def _walk_upstream(
 ) -> List[DepRow]:
     rows: List[DepRow] = []
     for first in _neighbors(graph.dependents, root):
-        if writer_set is None:
-            ref_type = 'upstream'
-        elif first in writer_set:
-            ref_type = 'upstream_write'
-        else:
-            ref_type = 'upstream_read'
         stack: List[Tuple[Node, Tuple[Node, ...]]] = [(first, (first,))]
         while stack:
             current, path = stack.pop()
@@ -200,7 +213,13 @@ def _walk_upstream(
             rows.append(
                 DepRow(
                     xref_path=_format_xref(reversed(path), toward_root=True),
-                    ref_type=ref_type,
+                    ref_type=_path_ref_type(
+                        path,
+                        writer_set,
+                        write_type='upstream_write',
+                        read_type='upstream_read',
+                        unset_type='upstream',
+                    ),
                 )
             )
     return rows
@@ -213,12 +232,6 @@ def _walk_downstream(
 ) -> List[DepRow]:
     rows: List[DepRow] = []
     for first in _neighbors(graph.references, root):
-        if write_targets is None:
-            ref_type = 'downstream'
-        elif first in write_targets:
-            ref_type = 'downstream_write'
-        else:
-            ref_type = 'downstream_read'
         stack: List[Tuple[Node, Tuple[Node, ...]]] = [(first, (first,))]
         while stack:
             current, path = stack.pop()
@@ -234,7 +247,13 @@ def _walk_downstream(
             rows.append(
                 DepRow(
                     xref_path=_format_xref(path, toward_root=False),
-                    ref_type=ref_type,
+                    ref_type=_path_ref_type(
+                        path,
+                        write_targets,
+                        write_type='downstream_write',
+                        read_type='downstream_read',
+                        unset_type='downstream',
+                    ),
                 )
             )
     return rows

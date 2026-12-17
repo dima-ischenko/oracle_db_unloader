@@ -83,8 +83,13 @@ That pass always refreshes the selected types: a new consumer in another
 schema does not change the object's `last_ddl_time`. DDL watermarks are
 not used. Off by default. Classification is at object level (a package
 body is a writer if any of its procedures DML the table) and uses the
-direct neighbor, not the leaf of the path. Dynamic SQL is not visible to
-PL/Scope.
+direct neighbor, except a synonym hop: DML through a synonym is still a
+write. A package spec on the path is `%rowtype` / signature, not DML.
+Oracle does allow DML through an updatable view or `INSTEAD OF` trigger;
+this pass still treats only TABLE (and synonym-to-table) ASSIGNMENT as a
+write target, so `INSERT INTO some_view` is not classified as a write.
+Nested FROM tables stay reads. If ASSIGNMENT is missing, the first table
+REFERENCE is used. Dynamic SQL is not visible to PL/Scope.
 
 ## Library
 

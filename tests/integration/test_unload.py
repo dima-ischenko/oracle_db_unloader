@@ -184,6 +184,71 @@ def test_dependencies_write_view_to_table_paths(fresh_schema, tmp_path):
     ).exists()
 
 
+def test_dml_targets_ignore_nested_from_tables(fresh_schema, tmp_path):
+    time.sleep(1.1)
+    _unload(
+        fresh_schema,
+        tmp_path,
+        object_types=['TABLE', 'PROCEDURE'],
+        dependencies=True,
+    )
+
+    hist_deps = Path(tmp_path) / 'test' / '_deps' / 'tables' / 'emp_hist.md'
+    heap_deps = Path(tmp_path) / 'test' / '_deps' / 'tables' / 'emp_heap.md'
+    hash_deps = Path(tmp_path) / 'test' / '_deps' / 'tables' / 'emp_hash.md'
+    load_deps = Path(tmp_path) / 'test' / '_deps' / 'procedures' / 'p_emp_hist_load.md'
+    hist_text = hist_deps.read_text(encoding='utf-8')
+    heap_text = heap_deps.read_text(encoding='utf-8')
+    hash_text = hash_deps.read_text(encoding='utf-8')
+    load_text = load_deps.read_text(encoding='utf-8')
+
+    hist_writes, _, hist_rest = hist_text.partition('## Upstream reads\n')
+    assert '## Upstream writes' in hist_writes
+    assert 'test.p_emp_hist_load(procedure) >' in hist_writes
+    assert 'p_emp_hist_load' not in hist_rest
+
+    heap_writes, _, heap_rest = heap_text.partition('## Upstream reads\n')
+    assert 'p_emp_hist_load' not in heap_writes
+    assert 'test.p_emp_hist_load(procedure) >' in heap_rest
+
+    assert '## Upstream writes' not in hash_text
+    assert 'test.p_emp_hist_load(procedure) >' in hash_text
+
+    load_writes, _, load_rest = load_text.partition('## Downstream reads\n')
+    assert '## Downstream writes' in load_writes
+    assert '> test.emp_hist(table)' in load_writes
+    assert 'emp_heap' not in load_writes
+    assert 'emp_hash' not in load_writes
+    assert '> test.emp_heap(table)' in load_rest
+    assert '> test.emp_hash(table)' in load_rest
+
+
+def test_dml_through_synonym_is_write(fresh_schema, tmp_path):
+    time.sleep(1.1)
+    _unload(
+        fresh_schema,
+        tmp_path,
+        object_types=['TABLE', 'PROCEDURE', 'SYNONYM'],
+        dependencies=True,
+    )
+
+    heap_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'tables' / 'emp_heap.md'
+    ).read_text(encoding='utf-8')
+    syn_load_text = (
+        Path(tmp_path) / 'test' / '_deps' / 'procedures' / 'p_emp_syn_load.md'
+    ).read_text(encoding='utf-8')
+
+    heap_writes, _, heap_rest = heap_text.partition('## Upstream reads\n')
+    assert 'test.p_emp_syn_load(procedure)' in heap_writes
+    assert 'p_emp_syn_load' not in heap_rest
+
+    syn_writes, _, syn_rest = syn_load_text.partition('## Downstream reads\n')
+    assert '## Downstream writes' in syn_writes
+    assert 'emp_heap(table)' in syn_writes
+    assert 'emp_heap' not in syn_rest
+
+
 def test_index_change_rewrites_table(fresh_schema, tmp_path):
     time.sleep(1.1)
     _unload(fresh_schema, tmp_path, object_types=['TABLE'])

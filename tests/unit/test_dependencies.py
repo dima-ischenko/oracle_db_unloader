@@ -439,6 +439,58 @@ def test_writers_none_or_missing_keeps_single_upstream():
     assert '## Downstream\n' in format_dep_markdown(view_rows)
 
 
+def test_write_classified_by_path_not_first_edge():
+    graph = build_graph(
+        [
+            _edge(('SCOTT', 'EMP_V', 'VIEW'), ('SCOTT', 'EMP', 'TABLE')),
+            _edge(('SCOTT', 'P_LOAD', 'PROCEDURE'), ('SCOTT', 'EMP_V', 'VIEW')),
+            _edge(('SCOTT', 'P_READ', 'PROCEDURE'), ('SCOTT', 'EMP_V', 'VIEW')),
+            _edge(('SCOTT', 'SYN_EMP', 'SYNONYM'), ('SCOTT', 'DEPT', 'TABLE')),
+            _edge(
+                ('SCOTT', 'P_DEPT_LOAD', 'PROCEDURE'), ('SCOTT', 'SYN_EMP', 'SYNONYM')
+            ),
+        ]
+    )
+    writers = {
+        Node('SCOTT', 'EMP', 'TABLE'): frozenset(
+            {Node('SCOTT', 'P_LOAD', 'PROCEDURE')}
+        ),
+        Node('SCOTT', 'DEPT', 'TABLE'): frozenset(
+            {Node('SCOTT', 'P_DEPT_LOAD', 'PROCEDURE')}
+        ),
+    }
+    emp_rows = _rows_by_type(
+        dependency_rows(graph, Node('SCOTT', 'EMP', 'TABLE'), writers)
+    )
+    assert [row.xref_path for row in emp_rows['upstream_write']] == [
+        'scott.p_load(procedure) > scott.emp_v(view) >'
+    ]
+    assert [row.xref_path for row in emp_rows['upstream_read']] == [
+        'scott.p_read(procedure) > scott.emp_v(view) >'
+    ]
+
+    load_rows = _rows_by_type(
+        dependency_rows(graph, Node('SCOTT', 'P_LOAD', 'PROCEDURE'), writers)
+    )
+    assert [row.xref_path for row in load_rows['downstream_write']] == [
+        '> scott.emp_v(view) > scott.emp(table)'
+    ]
+    assert load_rows['downstream_read'] == []
+
+    dept_rows = _rows_by_type(
+        dependency_rows(graph, Node('SCOTT', 'DEPT', 'TABLE'), writers)
+    )
+    assert [row.xref_path for row in dept_rows['upstream_write']] == [
+        'scott.p_dept_load(procedure) > scott.syn_emp(synonym) >'
+    ]
+    dept_load_rows = _rows_by_type(
+        dependency_rows(graph, Node('SCOTT', 'P_DEPT_LOAD', 'PROCEDURE'), writers)
+    )
+    assert [row.xref_path for row in dept_load_rows['downstream_write']] == [
+        '> scott.syn_emp(synonym) > scott.dept(table)'
+    ]
+
+
 def test_invert_dml_writers_maps_unit_to_tables():
     writers = {
         Node('SCOTT', 'EMP', 'TABLE'): frozenset(

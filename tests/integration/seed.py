@@ -20,7 +20,10 @@ begin
              'MixedCase_metrics',
              'EMP_HEAP_NAME_I',
              'P_EMP_HEAP_LOAD',
-             'P_EMP_HEAP_READ'
+             'P_EMP_HEAP_READ',
+             'EMP_HIST',
+             'P_EMP_HIST_LOAD',
+             'P_EMP_SYN_LOAD'
            )
   ) loop
     begin
@@ -122,6 +125,33 @@ CREATE_STATEMENTS = [
       n number;
     begin
       select count(*) into n from emp_heap;
+    end;
+    """,
+    """
+    create table emp_hist (
+      id number,
+      name varchar2(32)
+    )
+    """,
+    """
+    create or replace procedure p_emp_hist_load as
+    begin
+      delete from emp_hist h
+       where exists (
+         select 1 from emp_heap e where e.id = h.id
+       );
+      insert into emp_hist (id, name)
+      select e.id, e.name
+        from emp_heap e
+       where exists (
+         select 1 from emp_hash h where h.id = e.id
+       );
+    end;
+    """,
+    """
+    create or replace procedure p_emp_syn_load as
+    begin
+      insert into syn_emp (id, name) values (5, 'erin');
     end;
     """,
 ]
